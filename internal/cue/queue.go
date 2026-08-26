@@ -29,13 +29,27 @@ func (q *Queue) Get(id string) (model.Cue, bool) {
 	q.mu.RUnlock()
 	return cue, ok
 }
+// Hold pauses only the in-flight cue identified by id. It must never touch
+// sharedCtx: that root backs the long-lived hoist/lift feedback readers, and
+// canceling it here would orphan them so that a later Resume produces a
+// born-canceled context and the UI stays stuck on "moving" while the device
+// keeps moving. Close() is the only thing that tears down sharedCtx.
 func (q *Queue) Hold(id string) {
 	q.mu.Lock()
-	q.sharedCancel()
+	if cancel, ok := q.cueCancels[id]; ok {
+		cancel()
+		delete(q.cueCancels, id)
+	}
 	q.mu.Unlock()
 }
 func (q *Queue) Context(id string) context.Context {
 	q.mu.Lock()
+	// Drop any prior context for this cue so a Resume after Hold yields a
+	// genuinely fresh child of the still-live sharedCtx rather than a stale
+	// or already-canceled one.
+	if cancel, ok := q.cueCancels[id]; ok {
+		cancel()
+	}
 	ctx, cancel := context.WithCancel(q.sharedCtx)
 	q.cueCancels[id] = cancel
 	q.mu.Unlock()
