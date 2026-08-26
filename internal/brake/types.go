@@ -18,6 +18,5 @@ type subscriber struct {
 type Coordinator struct {
 	mu          sync.RWMutex
 	subscribers map[string]subscriber
-	shared      chan Proof
 	history     []Proof
 }
