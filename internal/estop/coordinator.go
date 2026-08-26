@@ -19,20 +19,23 @@ func (c *Controller) Trigger(kind, device string, value float64) model.SafetyEve
 }
 func (c *Controller) Reset() bool {
 	c.mu.RLock()
-	active := c.hasActiveLocked()
 	probe := c.probe
 	c.mu.RUnlock()
 	if probe != nil {
 		probe()
 	}
 	c.mu.Lock()
-	if active {
-		c.mu.Unlock()
+	defer c.mu.Unlock()
+	// Re-check active alarms under the write lock immediately before clearing
+	// the latch. The safety check and the latch clear must be atomic: a new
+	// overload surfaced by the probe or a concurrent Trigger landing in the
+	// window above would otherwise be missed, leaving the controller armed
+	// with an active alarm in the list.
+	if c.hasActiveLocked() {
 		return false
 	}
 	c.latched = false
 	c.armed = true
-	c.mu.Unlock()
 	return true
 }
 func (c *Controller) hasActiveLocked() bool {
