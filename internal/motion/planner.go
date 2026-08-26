@@ -37,8 +37,8 @@ func (p *Planner) release(command *model.Command) {
 func (p *Planner) Dispatch(ctx context.Context, session model.Session, motion model.Motion) <-chan error {
 	command := p.acquire(model.Command{ID: uuid.New(), DeviceID: motion.DeviceID, Target: motion.Target, Speed: motion.Speed, SessionID: session.ID, Generation: session.Generation})
 	done := make(chan error, 1)
-	p.release(command)
 	go func(inFlight *model.Command) {
+		defer p.release(inFlight)
 		err := p.hoist.Execute(inFlight)
 		if err == nil {
 			err = p.journal.AuditMotion(*inFlight)
