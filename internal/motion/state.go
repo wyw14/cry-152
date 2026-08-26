@@ -35,3 +35,18 @@ type Result struct {
 func NewBarrier() *Barrier  { return &Barrier{done: make(chan struct{})} }
 func (b *Barrier) Release() { b.once.Do(func() { close(b.done) }) }
 func (b *Barrier) Wait()    { <-b.done }
+
+// Done returns a channel that is closed once the barrier is released.
+func (b *Barrier) Done() <-chan struct{} { return b.done }
+
+// Closed reports whether the barrier has already been released. It is a
+// non-blocking snapshot: callers use it to decide whether the current
+// completion barrier is stale and must be replaced with a fresh one.
+func (b *Barrier) Closed() bool {
+	select {
+	case <-b.done:
+		return true
+	default:
+		return false
+	}
+}

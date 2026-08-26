@@ -51,7 +51,18 @@ func (p *Planner) Dispatch(ctx context.Context, session model.Session, motion mo
 func (p *Planner) ExecuteCue(ctx context.Context, session model.Session, cue model.Cue) <-chan Result {
 	p.barrierMu.Lock()
 	barrier := p.barrier
-	if barrier == nil { barrier = NewBarrier(); p.barrier = barrier }
+	// The completion barrier is per-cue: each cue must release its own fresh
+	// barrier. A barrier left over from a previous cue has already had its
+	// done channel closed (by Release) and, because sync.Once makes Release a
+	// no-op on reuse, would also defeat the next wait. Replace any closed or
+	// nil barrier with a fresh one so the next scene cannot reuse the
+	// previous cue's already-completed barrier — which previously made the
+	// barrier wait return instantly (duration 0) and let downstream devices
+	// (e.g. batten hoists) start before the lift was in position.
+	if barrier == nil || barrier.Closed() {
+		barrier = NewBarrier()
+		p.barrier = barrier
+	}
 	p.barrierMu.Unlock()
 	result := make(chan Result, 1)
 	go func() {
