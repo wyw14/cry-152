@@ -17,10 +17,14 @@ func (s *Sensor) SetReader(reader func() (float64, error)) {
 
 func (s *Sensor) ReadWithRetry(attempts int) (Reading, error) {
 	var last error
-	s.mu.RLock()
-	defer s.mu.RUnlock()
 	for i := 0; i < attempts; i++ {
+		// Only hold the read lock while sampling the reader reference, not
+		// across the network call or the backoff sleep. Holding it for the
+		// whole loop blocks writers (e.g. Calibrate) for the entire retry
+		// window when the payload gateway is down.
+		s.mu.RLock()
 		reader := s.reader
+		s.mu.RUnlock()
 		if reader == nil {
 			return Reading{}, last
 		}
