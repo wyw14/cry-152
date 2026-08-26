@@ -62,5 +62,11 @@ func (l Loader) Load(data []byte) ([]model.Cue, error) {
 		}
 		out = append(out, cue)
 	}
+	// When a cue line exceeds the buffer capacity (l.MaxBytes) the scanner
+	// stops early with bufio.ErrTooLong. Surface that error and discard the
+	// partial result so the half-queue is never published as if complete.
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
